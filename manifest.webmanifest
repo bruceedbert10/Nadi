@@ -3,7 +3,7 @@
   "short_name": "Ketuk Nadi",
   "description": "Hitung frekuensi nadi dengan mengetuk layar mengikuti irama denyut.",
   "lang": "id",
-  "id": "./",
+  "id": "/Nadi/",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
