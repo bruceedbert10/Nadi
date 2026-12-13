@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Ketuk nadi</title>
+<meta name="claude:search" content="Alat hitung frekuensi nadi dengan mengetuk layar ponsel mengikuti irama denyut. Menampilkan denyut per menit secara langsung, menilai keteraturan irama, dan memberi interpretasi bradikardia, normal atau takikardia menurut kelompok usia. Ada mode ketuk bebas dan mode hitung berwaktu 15, 30 atau 60 detik. Mirip aplikasi tap tempo atau metronom BPM untuk pemeriksaan klinis.">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#d7263d">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Ketuk Nadi">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#141012);--ink:light-dark(#1a1214,#f4eef0);--mut:light-dark(#6b5d61,#a8999e);--red:#d7263d;--blush:light-dark(#fbe4e7,#2b1a1e);--line:light-dark(#ecdfe2,#33252a);--ok:light-dark(#1f7a4d,#5fd39a);--warn:light-dark(#b3261e,#ff8a80)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+main{max-width:560px;margin:0 auto;padding:14px 16px 32px}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<style>
+h1{font-size:22px;line-height:1.1;margin:0 0 10px;font-weight:800}
+.seg{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.seg button{min-height:40px;padding:0 12px;border-radius:20px;border:1px solid var(--line);background:none;font-size:14px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.lbl{font-size:13px;color:var(--mut);margin:6px 0 4px}
+</style>
+<h1>Ketuk nadi</h1>
+<div class="lbl">Usia pasien</div>
+<div class="seg" id="ages"></div>
+<div class="lbl">Mode</div>
+<div class="seg" id="modes"></div>
+
+<style>
+#pad{position:relative;display:grid;place-items:center;width:100%;height:min(54vh,460px);min-height:300px;margin:10px 0 12px;border:0;border-radius:28px;background:var(--red);color:#fff;touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;overflow:hidden}
+#pad:active{filter:brightness(.94)}
+#ring{position:absolute;width:62%;aspect-ratio:1;border-radius:50%;border:3px solid rgba(255,255,255,.55);opacity:0}
+#ring.b{animation:b .45s ease-out}
+@keyframes b{from{transform:scale(.6);opacity:1}to{transform:scale(1.25);opacity:0}}
+.big{font-size:clamp(76px,26vw,128px);font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+.unit{font-size:16px;opacity:.85;text-align:center}
+#hint{position:absolute;bottom:16px;left:0;right:0;text-align:center;font-size:15px;opacity:.9;padding:0 12px}
+#tmr{position:absolute;top:14px;right:16px;font-size:15px;font-weight:600;font-variant-numeric:tabular-nums}
+#bar{position:absolute;left:0;bottom:0;height:6px;background:rgba(255,255,255,.7);width:0}
+</style>
+<button id="pad" aria-label="Ketuk mengikuti denyut nadi">
+<span id="ring"></span>
+<span id="tmr"></span>
+<span><div class="big" id="bpm">--</div><div class="unit">kali/menit</div></span>
+<span id="hint">Ketuk tiap kali denyut teraba</span>
+<span id="bar"></span>
+</button>
+
+<style>
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.stats div{background:var(--blush);border-radius:14px;padding:10px 12px}
+.stats b{display:block;font-size:20px;font-variant-numeric:tabular-nums}
+.stats small{font-size:13px;color:var(--mut)}
+#interp{margin:10px 0;font-size:17px;font-weight:600;min-height:26px}
+.acts{display:flex;gap:8px}
+.acts button{flex:1;min-height:48px;border-radius:14px;border:1px solid var(--line);background:none;font-weight:600}
+.acts button.p{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+</style>
+<div class="stats">
+<div><b id="nTap">0</b><small>ketukan</small></div>
+<div><b id="ivl">--</b><small>interval (ms)</small></div>
+<div><b id="reg">--</b><small>irama</small></div>
+</div>
+<div id="interp" aria-live="polite"></div>
+<div class="acts">
+<button id="reset">Ulang</button>
+<button id="copy" class="p">Salin hasil</button>
+</div>
+
+<style>
+h2{font-size:17px;margin:26px 0 6px}
+#hist{list-style:none;margin:0;padding:0}
+#hist li{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid var(--line);font-size:15px}
+#hist li span:last-child{color:var(--mut);text-align:right}
+.note{font-size:14px;color:var(--mut)}
+.note p{margin:8px 0}
+</style>
+<h2>Riwayat</h2>
+<ul id="hist"><li><span>Belum ada hasil</span><span></span></li></ul>
+<h2>Cara pakai</h2>
+<div class="note">
+<p><b>Ketuk bebas:</b> ketuk bantalan merah setiap kali denyut teraba. Angka muncul sejak ketukan ke-2 dan stabil setelah 6–8 ketukan (pakai median interval, jadi satu ketukan meleset tidak banyak mengubah hasil). Berhenti mengetuk 2,5 detik → hasil tersimpan ke riwayat.</p>
+<p><b>Hitung 15/30/60 dtk:</b> waktu mulai pada ketukan pertama (dihitung 0), lalu setiap denyut berikutnya dihitung; hasil = jumlah × 60/durasi. Gunakan 60 detik bila irama tidak teratur (mis. fibrilasi atrium), karena mode ketuk bebas bisa meleset pada irama ireguler.</p>
+<p>"Tidak teratur" muncul bila koefisien variasi interval &gt;15% — ini hanya petunjuk ketukan, bukan diagnosis; konfirmasi dengan EKG. Rentang normal: dewasa 60–100; anak mengikuti rentang denyut jantung saat terjaga (PALS).</p>
+</div>
+</main>
+
+<script>
+{
+const $=i=>document.getElementById(i);
+const AGES=[['dewasa','Dewasa / >10 th',60,100],['anak','2–10 th',60,140],['bayi','3 bln–2 th',100,190],['neo','0–3 bln',85,205]];
+const MODES=[['tap','Ketuk bebas',0],['15','Hitung 15 dtk',15],['30','30 dtk',30],['60','60 dtk',60]];
+let age='dewasa',mode='tap',taps=[],idle=null,timer=null,t0=0,cnt=0,res=null,hist=[];
+try{hist=JSON.parse(localStorage.getItem('nadi-hist')||'[]')}catch(e){}
+try{age=localStorage.getItem('nadi-age')||age}catch(e){}
+
+const seg=(el,arr,cur,fn)=>{el.innerHTML=arr.map(a=>`<button data-k="${a[0]}" aria-pressed="${a[0]===cur}">${a[1]}</button>`).join('');el.onclick=e=>{const b=e.target.closest('button');if(b)fn(b.dataset.k)}};
+const drawSeg=()=>{seg($('ages'),AGES,age,k=>{age=k;try{localStorage.setItem('nadi-age',k)}catch(e){}drawSeg();if(res)show(res)});seg($('modes'),MODES,mode,k=>{mode=k;reset();drawSeg()})};
+
+const median=a=>{const s=[...a].sort((x,y)=>x-y),m=s.length>>1;return s.length%2?s[m]:(s[m-1]+s[m])/2};
+const cvOf=a=>{const m=a.reduce((x,y)=>x+y,0)/a.length;return Math.sqrt(a.reduce((x,y)=>x+(y-m)**2,0)/a.length)/m};
+
+function interp(b){const r=AGES.find(a=>a[0]===age);if(b<r[2])return['Bradikardia','warn'];if(b>r[3])return['Takikardia','warn'];return['Dalam rentang normal','ok']}
+function show(r){
+  res=r;$('bpm').textContent=r.bpm;
+  const [t,c]=interp(r.bpm),rg=AGES.find(a=>a[0]===age);
+  $('interp').innerHTML=`<span style="color:var(--${c})">${t}</span> <span style="color:var(--mut);font-weight:400;font-size:14px">(${rg[1]}: ${rg[2]}–${rg[3]})</span>`;
+}
+function beat(){const r=$('ring');r.classList.remove('b');void r.offsetWidth;r.classList.add('b');try{navigator.vibrate&&navigator.vibrate(12)}catch(e){}}
+
+function tap(){
+  const t=performance.now();beat();
+  if(mode==='tap'){
+    if(taps.length&&t-taps[taps.length-1]>2500)taps=[];
+    taps.push(t);if(taps.length>13)taps.shift();
+    $('nTap').textContent=taps.length;
+    const iv=taps.slice(1).map((x,i)=>x-taps[i]);
+    if(!iv.length){$('hint').textContent='Ketuk lagi…';$('bpm').textContent='--';$('interp').textContent='';return}
+    const med=median(iv);$('ivl').textContent=Math.round(med);
+    const reg=iv.length>=4?(cvOf(iv)>.15?'Tidak teratur':'Teratur'):'--';
+    $('reg').textContent=reg;
+    show({bpm:Math.round(60000/med),reg,m:'ketuk',n:taps.length});
+    $('hint').textContent=iv.length<5?'Terus ketuk… ('+(6-iv.length)+' lagi)':'Stabil — berhenti untuk simpan';
+    clearTimeout(idle);idle=setTimeout(()=>{if(iv.length>=4)save();$('hint').textContent='Ketuk untuk mengukur lagi';taps=[]},2500);
+  }else{
+    const d=+mode;
+    if(!timer){t0=t;cnt=0;taps=[t];$('bpm').textContent='0';$('interp').textContent='';
+      timer=setInterval(()=>{const e=(performance.now()-t0)/1000;$('tmr').textContent=Math.max(0,d-e).toFixed(1)+' dtk';$('bar').style.width=Math.min(100,e/d*100)+'%';if(e>=d)finish(d)},100);
+      $('hint').textContent='Mulai — teruskan ketuk tiap denyut';
+    }else{cnt++;taps.push(t);$('bpm').textContent=cnt;}
+    $('nTap').textContent=cnt;
+  }
+}
+function finish(d){
+  clearInterval(timer);timer=null;$('tmr').textContent='Selesai';
+  const iv=taps.slice(1).map((x,i)=>x-taps[i]);
+  const reg=iv.length>=4?(cvOf(iv)>.15?'Tidak teratur':'Teratur'):'--';
+  $('reg').textContent=reg;$('ivl').textContent=iv.length?Math.round(median(iv)):'--';
+  show({bpm:Math.round(cnt*60/d),reg,m:d+' dtk',n:cnt});
+  $('hint').textContent=cnt+' denyut × '+(60/d)+' — ketuk untuk ulang';
+  save();taps=[];
+}
+function save(){
+  const d=new Date(),hm=String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
+  hist.unshift({...res,hm});hist=hist.slice(0,10);
+  try{localStorage.setItem('nadi-hist',JSON.stringify(hist))}catch(e){}
+  drawHist();
+}
+function drawHist(){
+  $('hist').innerHTML=hist.length?hist.map(h=>`<li><span><b>${+h.bpm}</b> x/mnt · ${h.reg==='--'?'':String(h.reg).replace(/[<>&]/g,'')}</span><span>${String(h.hm).replace(/[<>&]/g,'')} · ${String(h.m).replace(/[<>&]/g,'')}</span></li>`).join(''):'<li><span>Belum ada hasil</span><span></span></li>';
+}
+function reset(){
+  clearInterval(timer);timer=null;clearTimeout(idle);taps=[];cnt=0;res=null;
+  $('bpm').textContent='--';$('nTap').textContent='0';$('ivl').textContent='--';$('reg').textContent='--';$('interp').textContent='';$('tmr').textContent='';$('bar').style.width='0';
+  $('hint').textContent=mode==='tap'?'Ketuk tiap kali denyut teraba':'Ketuk denyut pertama untuk mulai ('+mode+' dtk)';
+}
+
+$('pad').addEventListener('pointerdown',e=>{e.preventDefault();tap()});
+$('pad').addEventListener('click',e=>e.preventDefault());
+document.addEventListener('keydown',e=>{if(e.code!=='Space'&&e.code!=='Enter')return;if(e.target.tagName==='BUTTON'&&e.target.id!=='pad')return;e.preventDefault();if(!e.repeat)tap()});
+$('reset').onclick=reset;
+$('copy').onclick=async()=>{
+  if(!res){$('copy').textContent='Belum ada hasil';setTimeout(()=>$('copy').textContent='Salin hasil',1200);return}
+  const txt=`Nadi ${res.bpm} x/menit${res.reg!=='--'?', '+res.reg.toLowerCase():''} (${res.m})`;
+  try{await navigator.clipboard.writeText(txt);$('copy').textContent='Tersalin'}catch(e){$('copy').textContent=txt}
+  setTimeout(()=>$('copy').textContent='Salin hasil',1800);
+};
+drawSeg();drawHist();reset();
+if('serviceWorker' in navigator&&location.protocol!=='file:'){window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))}
+}
+</script>
+</body>
+</html>
